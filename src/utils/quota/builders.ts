@@ -611,3 +611,42 @@ export function mergeXaiBillingSummaries(
     usedPercent: primary.usedPercent ?? fallback.usedPercent,
   };
 }
+
+/**
+ * Merge quota payloads from several Antigravity hosts. Hosts expose different groups
+ * (e.g. one host returns only the 3P group), so groups from all payloads are combined.
+ * A group whose displayName already appeared is merged bucket-by-bucket, keeping the
+ * first occurrence of each bucketId.
+ */
+export function mergeAntigravityQuotaPayloads(
+  payloads: AntigravityQuotaSummaryPayload[]
+): AntigravityQuotaSummaryPayload {
+  const groups: NonNullable<AntigravityQuotaSummaryPayload['groups']> = [];
+  const byName = new Map<string, NonNullable<AntigravityQuotaSummaryPayload['groups']>[number]>();
+  const seenBuckets = new Set<string>();
+
+  for (const payload of payloads) {
+    const list = Array.isArray(payload.groups) ? payload.groups : [];
+    for (const group of list) {
+      const name = normalizeStringValue(group.displayName ?? group.display_name) ?? '';
+      const buckets = Array.isArray(group.buckets) ? group.buckets : [];
+      const freshBuckets = buckets.filter((bucket) => {
+        const id = normalizeStringValue(bucket.bucketId ?? bucket.bucket_id);
+        if (!id) return true;
+        if (seenBuckets.has(id)) return false;
+        seenBuckets.add(id);
+        return true;
+      });
+      const existing = name ? byName.get(name) : undefined;
+      if (existing) {
+        existing.buckets = [...(existing.buckets ?? []), ...freshBuckets];
+        continue;
+      }
+      const merged = { ...group, buckets: freshBuckets };
+      groups.push(merged);
+      if (name) byName.set(name, merged);
+    }
+  }
+
+  return { groups };
+}

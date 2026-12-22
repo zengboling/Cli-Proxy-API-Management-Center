@@ -76,7 +76,7 @@ export const ANTIGRAVITY_CODE_ASSIST_URL =
 
 // Keep aligned with the backend Antigravity Hub UA (internal/misc/antigravity_version.go):
 // Cloud Code rejects newer models for clients below 2.23.0.
-export const ANTIGRAVITY_HUB_VERSION = '2.23.0';
+export const ANTIGRAVITY_HUB_VERSION = '2.24.0';
 export const ANTIGRAVITY_HUB_PLATFORM = 'darwin/arm64';
 
 type AntigravityUserAgentOptions = {
