@@ -24,6 +24,7 @@ import {
   normalizeStringValue,
   parseAntigravityPayload,
   buildAntigravityQuotaGroups,
+  mergeAntigravityQuotaPayloads,
   createStatusError,
   getStatusFromError,
   isAntigravityFile,
@@ -140,6 +141,10 @@ const fetchAntigravityQuota = async (
   let lastStatus: number | undefined;
   let priorityStatus: number | undefined;
   let hadSuccess = false;
+  // Hosts return different quota groups (daily-cloudcode-pa omits "Gemini Models"),
+  // so every host is queried and the parsed groups are merged, not first-success.
+  const mergedPayloads: AntigravityQuotaSummaryPayload[] = [];
+  let firstServerTimeOffsetMs: number | null = null;
 
   for (const url of ANTIGRAVITY_QUOTA_URLS) {
     try {
@@ -169,17 +174,10 @@ const fetchAntigravityQuota = async (
         continue;
       }
 
-      const groups = buildAntigravityQuotaGroups(payload);
-      if (groups.length === 0) {
-        lastError = t('antigravity_quota.empty_models');
-        continue;
+      mergedPayloads.push(payload);
+      if (firstServerTimeOffsetMs === null) {
+        firstServerTimeOffsetMs = resolveResponseServerTimeOffsetMs(result.header);
       }
-
-      return {
-        groups,
-        subscription: await subscriptionPromise,
-        serverTimeOffsetMs: resolveResponseServerTimeOffsetMs(result.header),
-      };
     } catch (err: unknown) {
       lastError = err instanceof Error ? err.message : t('common.unknown_error');
       const status = getStatusFromError(err);
@@ -190,6 +188,18 @@ const fetchAntigravityQuota = async (
         }
       }
     }
+  }
+
+  if (mergedPayloads.length > 0) {
+    const groups = buildAntigravityQuotaGroups(mergeAntigravityQuotaPayloads(mergedPayloads));
+    if (groups.length > 0) {
+      return {
+        groups,
+        subscription: await subscriptionPromise,
+        serverTimeOffsetMs: firstServerTimeOffsetMs,
+      };
+    }
+    lastError = t('antigravity_quota.empty_models');
   }
 
   if (hadSuccess) {
